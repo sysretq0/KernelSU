@@ -144,6 +144,15 @@ MDIR := $(dir $(abspath $(lastword $(MAKEFILE_LIST))))
 # Workaround bazel
 # https://github.com/tiann/KernelSU/pull/316#issuecomment-1479043219
 GIT := $(shell PATH="$$PATH":/usr/bin:/usr/local/bin which git)
+
+# An integrating tree can pin the version in ksu_version (written by setup.sh
+# when it copies the tree, e.g. a blobless clone) instead of letting Kbuild
+# resolve it from git or unshallow the repository at build time.
+ifneq ($(wildcard $(MDIR)/ksu_version),)
+KSU_VERSION := $(shell cat $(MDIR)/ksu_version)
+$(info -- KernelSU version: $(KSU_VERSION) (pinned by ksu_version))
+ccflags-y += -DKSU_VERSION=$(KSU_VERSION)
+else
 ifneq ($(GIT),)
 # Check if this is a git repository
 # Try to detect Git repo intelligently
@@ -151,11 +160,13 @@ GIT_ROOT := $(shell cd $(MDIR) && $(GIT) rev-parse --show-toplevel 2>/dev/null)
 ifneq ($(GIT_ROOT),)
 KERNEL_GIT_ROOT := $(shell cd $(srctree) && $(GIT) rev-parse --show-toplevel 2>/dev/null)
 ifneq ($(GIT_ROOT),$(KERNEL_GIT_ROOT))
-# Only set version if it's a different repo from kernel
-$(shell cd $(GIT_ROOT) && [ -f .git/shallow ] && $(GIT) fetch --unshallow 2>/dev/null || true)
+# Only set version if it's a different repo from kernel and it has full
+# history; a shallow clone cannot count commits.
+ifneq ($(wildcard $(GIT_ROOT)/.git/shallow),)
 KSU_GIT_VERSION := $(shell cd $(GIT_ROOT) && $(GIT) rev-list --count HEAD 2>/dev/null)
 KSU_GIT_VERSION_VALID := 1
 $(info -- KernelSU: Git repo detected at $(GIT_ROOT))
+endif
 endif
 endif
 else
@@ -173,6 +184,7 @@ else
 # If there is no .git directory, use default version
 $(warning "KSU_GIT_VERSION not defined! It is better to make KernelSU a git repository!")
 ccflags-y += -DKSU_VERSION=16
+endif
 endif
 
 KSU_NEW_DCACHE_FLUSH := $(shell grep -q __flush_dcache_area $(srctree)/arch/arm64/include/asm/cacheflush.h ; echo $$?)
