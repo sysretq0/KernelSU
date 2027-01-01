@@ -23,6 +23,7 @@
 #include "feature/sucompat.h"
 #include "policy/app_profile.h"
 #include "hook/syscall_hook.h"
+#include "hook/syscall_event_bridge.h"
 #include "supercall/supercall.h"
 #include "sulog/event.h"
 #include "ksu.h"
@@ -31,7 +32,7 @@
 #define SU_PATH "/system/bin/su"
 #define SH_PATH "/system/bin/sh"
 
-bool ksu_su_compat_enabled __read_mostly = true;
+bool ksu_su_compat_enabled __read_mostly = false;
 
 static int su_compat_feature_get(u64 *value)
 {
@@ -42,7 +43,9 @@ static int su_compat_feature_get(u64 *value)
 static int su_compat_feature_set(u64 value)
 {
     bool enable = value != 0;
+
     ksu_su_compat_enabled = enable;
+    ksu_exec_consumer_set(KSU_EXEC_CONSUMER_SU_COMPAT, enable);
     pr_info("su_compat: set to %d\n", enable);
     return 0;
 }
@@ -79,12 +82,14 @@ static bool is_ksud_exists()
     return true;
 }
 
-long ksu_handle_faccessat_sucompat(int orig_nr, struct pt_regs *regs)
+long ksu_handle_faccessat_sucompat(syscall_fn_t orig_fn, struct pt_regs *regs)
 {
     const char __user **filename_user, *orig_filename;
     long ret;
     const struct cred *old_cred;
 
+    if (!orig_fn)
+        return -ENOSYS;
     if (!ksu_is_allow_uid_for_current(current_uid().val)) {
         goto do_orig_facessat;
     }
@@ -101,7 +106,7 @@ long ksu_handle_faccessat_sucompat(int orig_nr, struct pt_regs *regs)
             pr_info("faccessat su->ksud!\n");
             orig_filename = *filename_user;
             *filename_user = ksud_user_path();
-            ret = ksu_syscall_table[orig_nr](regs);
+            ret = orig_fn(regs);
             revert_creds(old_cred);
             *filename_user = orig_filename;
             return ret;
@@ -111,15 +116,17 @@ long ksu_handle_faccessat_sucompat(int orig_nr, struct pt_regs *regs)
     }
 
 do_orig_facessat:
-    return ksu_syscall_table[orig_nr](regs);
+    return orig_fn(regs);
 }
 
-long ksu_handle_stat_sucompat(int orig_nr, struct pt_regs *regs)
+long ksu_handle_stat_sucompat(syscall_fn_t orig_fn, struct pt_regs *regs)
 {
     const char __user **filename_user, *orig_filename;
     long ret;
     const struct cred *old_cred;
 
+    if (!orig_fn)
+        return -ENOSYS;
     if (!ksu_is_allow_uid_for_current(current_uid().val)) {
         goto do_orig_stat;
     }
@@ -136,7 +143,7 @@ long ksu_handle_stat_sucompat(int orig_nr, struct pt_regs *regs)
             pr_info("newfstatat su->ksud!\n");
             orig_filename = *filename_user;
             *filename_user = ksud_user_path();
-            ret = ksu_syscall_table[orig_nr](regs);
+            ret = orig_fn(regs);
             revert_creds(old_cred);
             *filename_user = orig_filename;
             return ret;
@@ -146,12 +153,13 @@ long ksu_handle_stat_sucompat(int orig_nr, struct pt_regs *regs)
     }
 
 do_orig_stat:
-    return ksu_syscall_table[orig_nr](regs);
+    return orig_fn(regs);
 }
 
 static long ksu_handle_execve_sucompat_common(const char __user **filename_user,
                                               const char __user *const __user *argv_user, unsigned long envp,
-                                              bool execveat, int orig_nr, struct pt_regs *regs)
+                                              bool execveat, syscall_fn_t orig_fn, syscall_fn_t orig_execveat_fn,
+                                              struct pt_regs *regs)
 {
     const char __user *fn;
     struct ksu_sulog_pending_event *pending_sucompat = NULL;
@@ -162,6 +170,9 @@ static long ksu_handle_execve_sucompat_common(const char __user **filename_user,
     int tmp_fd;
     struct file *ksud_file;
     const struct cred *old_cred;
+
+    if (!orig_fn || !orig_execveat_fn)
+        return -ENOSYS;
 
     if (execveat && ((int)PT_REGS_SYSCALL_PARM1(regs) != AT_FDCWD || (int)PT_REGS_PARM5(regs) != 0))
         goto do_orig_execve;
@@ -225,7 +236,7 @@ static long ksu_handle_execve_sucompat_common(const char __user **filename_user,
     }
     ksu_sulog_emit_pending(pending_sucompat, ret, GFP_KERNEL);
 
-    ret = ksu_syscall_table[__NR_execveat](regs);
+    ret = orig_execveat_fn(regs);
     if (ret < 0) {
         ksu_close_fd(tmp_fd);
         PT_REGS_SYSCALL_PARM1(regs) = orig_regs[0];
@@ -244,19 +255,21 @@ static long ksu_handle_execve_sucompat_common(const char __user **filename_user,
     return ret;
 
 do_orig_execve:
-    return ksu_syscall_table[orig_nr](regs);
+    return orig_fn(regs);
 }
 
-long ksu_handle_execve_sucompat(const char __user **filename_user, int orig_nr, struct pt_regs *regs)
+long ksu_handle_execve_sucompat(const char __user **filename_user, syscall_fn_t orig_fn,
+                                syscall_fn_t orig_execveat_fn, struct pt_regs *regs)
 {
     return ksu_handle_execve_sucompat_common(filename_user, (const char __user *const __user *)PT_REGS_PARM2(regs),
-                                             PT_REGS_PARM3(regs), false, orig_nr, regs);
+                                             PT_REGS_PARM3(regs), false, orig_fn, orig_execveat_fn, regs);
 }
 
-long ksu_handle_execveat_sucompat(const char __user **filename_user, int orig_nr, struct pt_regs *regs)
+long ksu_handle_execveat_sucompat(const char __user **filename_user, syscall_fn_t orig_fn,
+                                  syscall_fn_t orig_execveat_fn, struct pt_regs *regs)
 {
     return ksu_handle_execve_sucompat_common(filename_user, (const char __user *const __user *)PT_REGS_PARM3(regs),
-                                             PT_REGS_SYSCALL_PARM4(regs), true, orig_nr, regs);
+                                             PT_REGS_SYSCALL_PARM4(regs), true, orig_fn, orig_execveat_fn, regs);
 }
 
 // sucompat: permitted process can execute 'su' to gain root access.

@@ -16,6 +16,7 @@
 #include "selinux/selinux.h"
 
 #include "klog.h" // IWYU pragma: keep
+#include "hook/syscall_event_bridge.h"
 
 DEFINE_STATIC_KEY_FALSE(ksu_adb_root);
 
@@ -209,6 +210,7 @@ static int kernel_adb_root_feature_set(u64 value)
     } else {
         static_key_disable(&ksu_adb_root.key);
     }
+    ksu_exec_consumer_set(KSU_EXEC_CONSUMER_ADB_ROOT, enable);
     pr_info("adb_root: set to %d\n", enable);
     return 0;
 }

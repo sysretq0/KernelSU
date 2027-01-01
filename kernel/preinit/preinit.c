@@ -97,7 +97,7 @@ static bool is_selinux_setup(const char __user *const __user *argv_user)
 }
 
 bool ksu_preinit_handle_execve(const char __user **filename_user, const char __user *const __user *argv_user,
-                               int orig_nr, struct pt_regs *regs, long *ret)
+                               syscall_fn_t orig_fn, struct pt_regs *regs, long *ret)
 {
     const char __user *orig_filename;
     char path[sizeof(INIT_PATH) + 1];
@@ -109,7 +109,7 @@ bool ksu_preinit_handle_execve(const char __user **filename_user, const char __u
     if (likely(!READ_ONCE(ksu_preinit_file)))
         return false;
 
-    if (!filename_user || !*filename_user)
+    if (!filename_user || !*filename_user || !orig_fn)
         return false;
 
     memset(path, 0, sizeof(path));
@@ -152,12 +152,12 @@ bool ksu_preinit_handle_execve(const char __user **filename_user, const char __u
     }
 
     pr_info("preinit: exec runner via %s\n", fd_path);
-    *ret = ksu_syscall_table[orig_nr](regs);
+    *ret = orig_fn(regs);
     if (*ret < 0) {
         pr_err("preinit: exec runner failed: %ld, booting without preinit\n", *ret);
         *filename_user = orig_filename;
         ksu_close_fd(fd);
-        *ret = ksu_syscall_table[orig_nr](regs);
+        *ret = orig_fn(regs);
     }
     return true;
 }
