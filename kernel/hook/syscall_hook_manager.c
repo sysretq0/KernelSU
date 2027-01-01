@@ -15,6 +15,8 @@ void __init ksu_syscall_hook_manager_init(void)
     pr_info("hook_manager: ksu_hook_manager_init called\n");
 
     ksu_mark_running_process();
+    if (ksu_su_compat_enabled)
+        ksu_exec_consumer_set(KSU_EXEC_CONSUMER_SU_COMPAT, true);
     if (!ksu_late_loaded)
         ksu_exec_consumer_set(KSU_EXEC_CONSUMER_BOOT, true);
     ksu_install_setresuid_hook();
