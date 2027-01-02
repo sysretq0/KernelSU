@@ -16,6 +16,7 @@
 #ifdef CONFIG_KSU_SUSFS
 #include <linux/susfs.h>
 #include <linux/susfs_def.h>
+#include "manager/throne_tracker.h"
 #include "policy/allowlist.h"
 #include "selinux/selinux.h"
 #include "susfs/susfs_glue.h"
@@ -40,5 +41,10 @@ bool susfs_is_current_ksu_domain(void)
 bool susfs_is_current_allowlisted(void)
 {
     return ksu_is_allow_uid(current_uid().val);
+}
+
+bool susfs_package_to_uid(const char *pkg, uid_t *uid)
+{
+    return ksu_package_to_uid(pkg, uid);
 }
 #endif

@@ -2,6 +2,9 @@
 #define __KSU_H_UID_OBSERVER
 
 #include <linux/types.h>
+
+bool ksu_package_to_uid(const char *pkg, uid_t *out_uid);
+
 #ifdef CONFIG_KSU_DISABLE_MANAGER
 static inline void ksu_throne_tracker_init()
 {

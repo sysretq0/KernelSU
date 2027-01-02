@@ -245,10 +245,68 @@ static bool is_uid_exist(uid_t uid, char *package, void *data)
     return exist;
 }
 
+bool ksu_package_to_uid(const char *pkg, uid_t *out_uid)
+{
+	const struct cred *old_cred;
+	struct file *fp;
+	char chr = 0;
+	loff_t pos = 0;
+	loff_t line_start = 0;
+	char buf[KSU_MAX_PACKAGE_NAME];
+	bool found = false;
+
+	if (!pkg || !pkg[0] || !out_uid)
+		return false;
+
+	/*
+	 * NOTE: filp_open() runs path lookup through the SUS_PATH namei hook.
+	 * The hook must keep its uid-0/KSU-domain short-circuit before any
+	 * table lookup, otherwise this internal lookup could hide
+	 * /data/system/packages.list from itself.
+	 */
+	old_cred = override_creds(ksu_cred);
+	fp = filp_open(SYSTEM_PACKAGES_LIST_PATH, O_RDONLY, 0);
+	if (IS_ERR(fp)) {
+		revert_creds(old_cred);
+		return false;
+	}
+
+	for (;;) {
+		ssize_t count = kernel_read(fp, &chr, sizeof(chr), &pos);
+		if (count != sizeof(chr))
+			break;
+		if (chr != '\n')
+			continue;
+
+		count = kernel_read(fp, buf, sizeof(buf) - 1, &line_start);
+		if (count <= 0)
+			break;
+		buf[count] = '\0';
+
+		char *tmp = buf;
+		char *package = strsep(&tmp, " ");
+		char *uid = strsep(&tmp, " ");
+		if (package && uid && strcmp(package, pkg) == 0) {
+			u32 res;
+
+			if (!kstrtou32(uid, 10, &res)) {
+				*out_uid = (uid_t)res;
+				found = true;
+			}
+			break;
+		}
+		line_start = pos;
+	}
+
+	filp_close(fp, 0);
+	revert_creds(old_cred);
+	return found;
+}
+
 void track_throne(bool prune_only)
 {
-    mutex_lock(&throne_tracker_mutex);
-    const struct cred *old_cred = override_creds(ksu_cred);
+	mutex_lock(&throne_tracker_mutex);
+	const struct cred *old_cred = override_creds(ksu_cred);
     struct file *fp = filp_open(SYSTEM_PACKAGES_LIST_PATH, O_RDONLY, 0);
     if (IS_ERR(fp)) {
         pr_err("%s: open " SYSTEM_PACKAGES_LIST_PATH " failed: %ld\n", __func__, PTR_ERR(fp));
