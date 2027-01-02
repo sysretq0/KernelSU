@@ -43,4 +43,82 @@ config KSU_X86_PATCH_SYSCALL_DISPATCHER
 	  Dynamically patch x64's hardened syscall dispatcher to support syscall hooks. This is a
 	  replacement for a kernel source code patch, and is useful for x86_64 LKM mode.
 
+config KSU_SUSFS
+	bool "KernelSU addon - SUSFS"
+	depends on KSU
+	default n
+	help
+	  Enable the clean Vela SUSFS addon with the v2.4.0 ksu_susfs UAPI.
+	  The SUSFS kernel core (fs/susfs) must be integrated in the kernel tree.
+
+config KSU_SUSFS_SUS_PATH
+	bool "SUSFS: sus_path"
+	depends on KSU_SUSFS
+	default y
+	help
+	  Hide configured paths from non-allowed processes.
+
+config KSU_SUSFS_SUS_MOUNT
+	bool "SUSFS: sus_mount"
+	depends on KSU_SUSFS
+	default y
+	help
+	  Hide SUSFS/root mounts from non-su processes.
+
+config KSU_SUSFS_SUS_KSTAT
+	bool "SUSFS: sus_kstat"
+	depends on KSU_SUSFS
+	default y
+	help
+	  Spoof inode/file stat data.
+
+config KSU_SUSFS_SPOOF_UNAME
+	bool "SUSFS: spoof uname"
+	depends on KSU_SUSFS
+	default y
+	help
+	  Spoof uname release/version strings.
+
+config KSU_SUSFS_SPOOF_CMDLINE_OR_BOOTCONFIG
+	bool "SUSFS: spoof cmdline/bootconfig"
+	depends on KSU_SUSFS
+	default y
+	help
+	  Spoof /proc/cmdline and /proc/bootconfig content.
+
+config KSU_SUSFS_OPEN_REDIRECT
+	bool "SUSFS: open redirect"
+	depends on KSU_SUSFS
+	default y
+	help
+	  Redirect opens of configured paths to alternate files.
+
+config KSU_SUSFS_SUS_MAP
+	bool "SUSFS: sus_map"
+	depends on KSU_SUSFS
+	default y
+	help
+	  Hide configured files from /proc/pid/maps of umounted apps.
+
+config KSU_SUSFS_ENABLE_LOG
+	bool "SUSFS: runtime log toggle"
+	depends on KSU_SUSFS
+	default n
+	help
+	  Keep the ENABLE_LOG command (deferred feature).
+
+config KSU_SUSFS_ENABLE_AVC_LOG_SPOOFING
+	bool "SUSFS: avc log spoofing"
+	depends on KSU_SUSFS
+	default n
+	help
+	  Deferred AVC audit log spoofing.
+
+config KSU_SUSFS_PRIORITY_UID_FILTER
+	bool "SUSFS: getpriority uid filter"
+	depends on KSU_SUSFS
+	default n
+	help
+	  Deferred getpriority uid filter.
+
 endmenu
