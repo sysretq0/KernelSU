@@ -17,10 +17,6 @@
 #include "arch.h"
 #include "util.h"
 #include "klog.h" // IWYU pragma: keep
-#ifdef CONFIG_KSU_SUSFS
-#include <linux/susfs_def.h>
-#include "susfs/susfs_glue.h"
-#endif
 
 #define KSU_DRIVER_PERMISSION_SU_SESSION (1UL << 0)
 
@@ -140,15 +136,6 @@ static int reboot_handler_pre(struct kprobe *p, struct pt_regs *regs)
             pr_warn("install fd add task_work failed\n");
         }
     }
-
-#ifdef CONFIG_KSU_SUSFS
-    if (magic1 == KSU_INSTALL_MAGIC1 && magic2 == SUSFS_MAGIC) {
-        unsigned int cmd = (unsigned int)PT_REGS_PARM3(real_regs);
-        unsigned long arg4 = (unsigned long)PT_REGS_SYSCALL_PARM4(real_regs);
-
-        ksu_susfs_dispatch(cmd, arg4);
-    }
-#endif
 
     return 0;
 }
