@@ -16,6 +16,7 @@
 #ifdef CONFIG_KSU_SUSFS
 #include <linux/susfs.h>
 #include <linux/susfs_def.h>
+#include "policy/allowlist.h"
 #include "selinux/selinux.h"
 #include "susfs/susfs_glue.h"
 
@@ -34,5 +35,10 @@ int ksu_susfs_reboot(int magic1, int magic2, unsigned int cmd,
 bool susfs_is_current_ksu_domain(void)
 {
     return is_ksu_domain();
+}
+
+bool susfs_is_current_allowlisted(void)
+{
+    return ksu_is_allow_uid(current_uid().val);
 }
 #endif
