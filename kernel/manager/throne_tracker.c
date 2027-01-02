@@ -245,14 +245,30 @@ static bool is_uid_exist(uid_t uid, char *package, void *data)
     return exist;
 }
 
+static bool ksu_package_line_to_uid(char *line, const char *pkg,
+				    uid_t *out_uid)
+{
+	char *tmp = line;
+	char *package = strsep(&tmp, " ");
+	char *uid = strsep(&tmp, " ");
+	u32 res;
+
+	if (!package || !uid || strcmp(package, pkg) != 0)
+		return false;
+	if (kstrtou32(uid, 10, &res))
+		return false;
+	*out_uid = (uid_t)res;
+	return true;
+}
+
 bool ksu_package_to_uid(const char *pkg, uid_t *out_uid)
 {
 	const struct cred *old_cred;
 	struct file *fp;
-	char chr = 0;
+	char buf[1024];
+	char line[KSU_MAX_PACKAGE_NAME];
+	size_t line_len = 0;
 	loff_t pos = 0;
-	loff_t line_start = 0;
-	char buf[KSU_MAX_PACKAGE_NAME];
 	bool found = false;
 
 	if (!pkg || !pkg[0] || !out_uid)
@@ -272,32 +288,34 @@ bool ksu_package_to_uid(const char *pkg, uid_t *out_uid)
 	}
 
 	for (;;) {
-		ssize_t count = kernel_read(fp, &chr, sizeof(chr), &pos);
-		if (count != sizeof(chr))
+		ssize_t n = kernel_read(fp, buf, sizeof(buf), &pos);
+		ssize_t i;
+
+		if (n <= 0)
 			break;
-		if (chr != '\n')
-			continue;
+		for (i = 0; i < n; i++) {
+			char c = buf[i];
 
-		count = kernel_read(fp, buf, sizeof(buf) - 1, &line_start);
-		if (count <= 0)
-			break;
-		buf[count] = '\0';
-
-		char *tmp = buf;
-		char *package = strsep(&tmp, " ");
-		char *uid = strsep(&tmp, " ");
-		if (package && uid && strcmp(package, pkg) == 0) {
-			u32 res;
-
-			if (!kstrtou32(uid, 10, &res)) {
-				*out_uid = (uid_t)res;
-				found = true;
+			if (c == '\n') {
+				line[line_len] = '\0';
+				if (ksu_package_line_to_uid(line, pkg,
+							    out_uid)) {
+					found = true;
+					goto out;
+				}
+				line_len = 0;
+				continue;
 			}
-			break;
+			if (line_len + 1 < sizeof(line))
+				line[line_len++] = c;
 		}
-		line_start = pos;
+	}
+	if (line_len > 0) {
+		line[line_len] = '\0';
+		found = ksu_package_line_to_uid(line, pkg, out_uid);
 	}
 
+out:
 	filp_close(fp, 0);
 	revert_creds(old_cred);
 	return found;
