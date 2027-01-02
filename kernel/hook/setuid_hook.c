@@ -11,6 +11,9 @@
 #include <linux/types.h>
 #include <linux/uaccess.h>
 #include <linux/uidgid.h>
+#ifdef CONFIG_KSU_SUSFS
+#include <linux/susfs.h>
+#endif
 
 #include "policy/allowlist.h"
 #include "hook/setuid_hook.h"
@@ -44,6 +47,11 @@ int ksu_handle_setresuid(uid_t old_uid, uid_t new_uid)
         ksu_mark_task(current, true);
     } else {
         ksu_unmark_current();
+#ifdef CONFIG_KSU_SUSFS
+        /* Non-allowlisted app processes are the ones SUSFS must hide from. */
+        susfs_set_current_proc_no_su();
+        susfs_set_current_proc_umounted();
+#endif
     }
 
     // Handle kernel umount
