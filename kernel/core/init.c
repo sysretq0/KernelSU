@@ -24,6 +24,9 @@
 #include "infra/file_wrapper.h"
 #include "selinux/selinux.h"
 #include "hook/syscall_hook.h"
+#ifdef CONFIG_KSU_SUSFS
+#include <linux/susfs.h>
+#endif
 #include "feature/adb_root.h"
 #include "feature/selinux_hide.h"
 #include "feature/module_blacklist.h"
@@ -209,6 +212,10 @@ int __init kernelsu_init(void)
         ksu_file_wrapper_init();
     }
 
+#ifdef CONFIG_KSU_SUSFS
+    susfs_init();
+#endif
+
 #ifdef MODULE
 #ifndef CONFIG_KSU_DEBUG
     kobject_del(&THIS_MODULE->mkobj.kobj);
@@ -223,6 +230,10 @@ void __exit kernelsu_exit(void)
     ksu_syscall_hook_manager_exit();
 
     ksu_supercalls_exit();
+
+#ifdef CONFIG_KSU_SUSFS
+    susfs_exit();
+#endif
 
     if (!ksu_late_loaded) {
         ksu_ksud_exit();
